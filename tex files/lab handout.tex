@@ -1,0 +1,163 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,xcolor,listings,enumitem}
+\usepackage[american]{circuitikz}
+\usepackage[hidelinks]{hyperref}
+\lstset{language=Matlab,basicstyle=\ttfamily\small,columns=fullflexible,showstringspaces=false,
+  keepspaces=true,frame=single,commentstyle=\color{green!45!black}}
+\title{Lab `X': Half-Wave Rectifier (Diode Lab)}
+\author{by Christ-Ismael Kone}
+\date{}
+\begin{document}
+\maketitle
+
+\section*{Learning Objectives}
+\begin{itemize}
+  \item Derive a nonlinear first-order ODE from circuit laws and the Shockley diode equation.
+  \item Find an equilibrium, linearize about it, and judge when the linear model is good enough.
+  \item Simulate the circuit with \texttt{ode45}/\texttt{ode23s} and compare with a circuit you build.
+\end{itemize}
+
+\section{Introduction}
+A \emph{rectifier} converts alternating current (AC) into direct current (DC). % Add link to wikipedia page and talk about where they're used. Talk about half-wave vs.\ full-wave 
+
+In this lab you will build a single-phase, half-wave rectifier: one diode, a load resistor, and optionally a
+smoothing capacitor.
+% where this lab sits in the course, e.g., after the RC filtering problem set.
+
+\subsection{Materials}
+Below is a list of materials that will be provided to you in order to build the circuit:
+
+\begin{itemize}
+    \item Diode - Use a red LED as the main diode. The long end is the anode and the short end is the cathode.
+    \item $100~\Omega$ resistor ($R_1$)
+    \item $1~\mathrm{k}\Omega$ resistor ($R$)
+    \item $10~\mu$F and $100~\mu$F capacitors rated $\ge 16$ V
+    \item Multimeter, breadboard, and wires
+    \item An O-scope - \emph{Alternatively}, students can try their hand at using a function generator and 2-channel oscilloscope for the same results
+\end{itemize}
+
+%confirm what equipment the course actually stocks, including its current limit.
+
+\section{System Model}
+\begin{center}
+\begin{circuitikz}
+  \draw (0,0) to[sV, l=$V_{in}$] (0,3) to[short,-*] (1,3) node[above]{A}
+        to[R, l=$R_1$, -*] (3.5,3) node[above]{B}
+        to[D, l=$D$, v_=$V_D$, i>^=$I_D$, -*] (6.5,3) node[above]{C}
+        to[C, l=$C$] (6.5,0);
+  \draw (6.5,3) -- (8.5,3) to[R, l=$R$] (8.5,0) -- (0,0);
+  \node[ground] at (4,0) {};
+\end{circuitikz}
+\end{center}
+
+The current through a diode is modeled by the \emph{Shockley diode equation},
+\begin{equation}
+  I_D = I_s\left(e^{V_D/(nV_T)} - 1\right),
+\end{equation}
+where $I_s$ is the saturation current, $n$ is the ideality factor, and $V_T = kT/q \approx 25.85$ mV
+near room temperature. The state variable is the output voltage $V(t)$ across the load.
+
+\paragraph{Your first task.} For now, ignore $R_1$ (set $R_1 = 0$). Use KVL, KCL, the capacitor
+law, Ohm's law, and the Shockley equation to write $\dfrac{dV}{dt} = f\big(V(t), V_{in}\big)$.
+Then evaluate the diode current this model predicts at the instant a 5 V step is applied to a
+discharged capacitor (use $I_s = 2.5$ nA, $n = 1.75$). Is it believable?
+
+\paragraph{Adding the series resistor.} With $R_1$ in the circuit, the diode current satisfies
+\begin{equation}
+  I_D = I_s\left(e^{(V_{in} - V(t) - I_D R_1)/(nV_T)} - 1\right),
+\end{equation}
+which has $I_D$ on both sides. In with the matlab script \texttt{diode\_current.m}, we can solve this equation
+numerically. Call it with the total voltage $V_{in} - V(t)$ and a struct \texttt{p} with fields \texttt{Is}, \texttt{n}, \texttt{VT}, and \texttt{R1}.
+
+\paragraph{Equilibrium.} A constant equilibrium $V^*$ exists only when the input is constant,
+$v_s(t) = V_{DC}$. With a sinusoidal input the ODE is \emph{nonautonomous}; the circuit instead
+settles into a periodic steady state. You will study the DC case first, then the AC case.
+
+\section{Experimental Procedure}
+Measure and record the actual values of $R_1$, $R$, and $C$. Connect the scope grounds to the
+circuit ground. Measure $V_{in}$ at node A, so the generator's output resistance does not
+enter your model. Check capacitor polarity before powering the circuit.
+
+\subsection{Part 0: Characterize your diode (capacitor removed)}
+\begin{enumerate}
+  \item Apply DC inputs of about 1, 1.6, 1.8, 2.2, 2.6, 3, 4, and 5 V.
+  \item At each level, measure the voltages at nodes A, B, and C with the multimeter.
+  \item Compute $I_D = (V_A - V_B)/R_1$ and $V_D = V_B - V_C$.
+\end{enumerate}
+
+\subsection{Part 1: DC step (with $C = 10~\mu$F)}
+\begin{enumerate}
+  \item Apply a 0--5 V square wave at 10 Hz (check the offset on the scope).
+  \item Record $V(t)$ (node C) over a rising edge and over a falling edge.
+  \item Record the final (equilibrium) value of $v$ while the input is high.
+\end{enumerate}
+
+\subsection{Part 2: AC input}
+\begin{enumerate}
+  \item Apply a 100 Hz sine wave with 5 V amplitude.
+  \item Record $v_s$ and $v$ with no capacitor, then $10~\mu$F, then $100~\mu$F.
+  \item For $C = 10~\mu$F, record nodes A and B and use a math channel to find $i_D$; then
+        record nodes B and C to find $V_D$. Keep the same trigger for both captures.
+  \item Export your data as CSV.
+\end{enumerate}
+
+\section{Data Analysis}
+\begin{lstlisting}
+p.Is = ; p.n = ;           % from your Part 0 fit
+p.VT = 0.02585;
+p.R1 = ; p.R = ; p.C = ;   % measured values
+
+% Part 0: ln(i_D) vs. v_D is nearly a line when i_D >> Is
+coeffs = polyfit(vD_data, log(iD_data), 1);
+p.n  = ;                   % from the slope
+p.Is = ;                   % from the intercept
+
+% Part 1: equilibrium and step response
+Vdc = 5;
+g = @(v) diode_current(Vdc - v, p) - v/p.R;
+vstar = fzero(g, [0, Vdc]);
+rhs = @(t, v) ;            % dv/dt
+[t, v] = ode45(rhs, [0, 8e-3], 0);
+
+% Part 2: simulate at least 20 periods and keep the last one
+vs  = @(t) ;
+rhs = @(t, v) ;
+\end{lstlisting}
+Compare \texttt{ode45} with \texttt{ode23s} (number of steps and run time).
+
+\section{Lab Report: Guidelines and Deliverables}
+The lab should be written as a report, not as a list of answers. It is worth 50 points:
+45 for the deliverables and 5 for style (full sentences, an introduction, connected sections).
+All plots need labeled axes with units, readable fonts, a legend when appropriate, and a title
+or caption. Submit a PDF. Do not submit your code.
+
+\begin{enumerate}[label=\arabic*.]
+  \item (3 points) Introduce the system and the goals of the experiment.
+  \item (2 points) Include a labeled photograph of your circuit.
+  \item (3 points) Describe the procedure in your own words.
+  \item (3 points) Tabulate $R_1$, $R$, both values of $C$, $V_T$, $f$, and input amplitude, with units.
+  \item (5 points) Plot your diode's $I_D$ vs.\ $v_D$ data (semilog) with your fit; report $I_s$ and $n$.
+  \item (6 points) Derive the ODE with $R_1 = 0$. Report the predicted current at $t = 0$, explain
+        why it is unphysical, and state the implicit model that includes $R_1$. Is the ODE linear?
+        Autonomous?
+  \item (5 points) Solve for $V^*$ with $V_{DC} = 5$ V and compare it with your measurement.
+  \item (5 points) Linearize about $V^*$. Report the time constant, classify the stability, and
+        compare with the discharge time constant $RC$. Why do they differ?
+  \item (3 points) Plot the phase line ($dv/dt$ vs.\ $v$) for DC input, with the equilibrium and
+        the linear approximation marked.
+  \item (4 points) Overlay the nonlinear simulation, the linearized solution, and your measured
+        step response. Where does the linear model work well, and where does it fail?
+  \item (4 points) For the AC input, overlay simulation and data for all three capacitor cases.
+        Compare the ripple with the estimate $\Delta V \approx V_{\max}/(fRC)$, and plot
+        $dv/dt$ vs.\ $v$ over one steady-state period. Why is there no equilibrium?
+  \item (2 points) Give two specific sources of mismatch (do not say ``measurement error'').
+\end{enumerate}
+
+\subsection*{Optional challenges}
+\begin{itemize}
+  \item Solve for the equilibrium in closed form with the Lambert $W$ function.
+  \item Replace the capacitor with an RLC filter and write the state-space form.
+  \item Predict, then build, a full-wave bridge rectifier.
+\end{itemize}
+\end{document}
